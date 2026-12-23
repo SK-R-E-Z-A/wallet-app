@@ -1,26 +1,50 @@
-# Wallet App (Flutter)
+# Wallet App
 
-A universal offline personal finance wallet application built with Flutter, supporting **Android**, **iOS**, **Windows**, **macOS**, **Linux**, and **Web**.
+An offline personal finance app built with Flutter. Your money data stays on your device in a local SQLite database.
 
 ## Features
 
-- **Universal Responsive UI**: Automatically adapts between a wide NavigationRail (Desktop/Tablet) and a BottomNavigationBar (Mobile).
-- **Multi-Currency & Conversion**: Track multiple wallets with different currencies and automatic conversion to your base currency.
-- **Custom Branding**: Programmatic vector app logo using Flutter CustomPainter.
-- **Robust Local Storage**: SQLite-backed offline storage (`sqflite` on mobile/web, `sqflite_common_ffi` on desktop).
+- **Wallets in several currencies**, with conversion to your base currency
+- **Transactions** with categories and a full history
+- **Budgets** per category
+- **Recurring payments** on a schedule
+- **Statistics** of where your money goes
+- **Backup** of your data
+- **Responsive layout**: a side rail on desktop and tablet, a bottom bar on phones
 
-## Getting Started
+## Platforms
 
-1. Ensure [Flutter](https://flutter.dev/) is installed.
-2. Install dependencies:
+The repo includes the Windows runner. Flutter can add the others:
+
+```bash
+flutter create --platforms=android,ios,linux,macos,web .
+```
+
+## Run it
+
+1. Install [Flutter](https://flutter.dev/).
+2. Get the dependencies:
    ```bash
    flutter pub get
    ```
-3. Run the application:
+3. Run the app:
    ```bash
-   flutter run
+   flutter run -d windows
    ```
+
+## Tests
+
+```bash
+flutter test
+```
+
+## Project structure
+
+- `lib/data/` holds the database and repositories
+- `lib/domain/models/` holds wallets, transactions, budgets and categories
+- `lib/features/` holds one folder per screen
+- `test/` holds the repository tests
 
 ## License
 
-MIT
+[MIT](LICENSE)
