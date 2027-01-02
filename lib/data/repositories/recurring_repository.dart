@@ -16,6 +16,7 @@ class RecurringRepository {
     required String frequency,
     int? amountMinor,
     required DateTime startDate,
+    required String currencyCode,
   }) async {
     final schedule = RecurringSchedule(
       id: 0,
@@ -23,6 +24,7 @@ class RecurringRepository {
       frequency: frequency,
       amountMinor: amountMinor,
       startDate: startDate,
+      currencyCode: currencyCode,
     );
     return await database.insert('recurring_schedules', schedule.toRow());
   }

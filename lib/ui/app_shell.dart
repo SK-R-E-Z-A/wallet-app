@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:wallet_app/data/database/app_database.dart';
+import 'package:wallet_app/features/assistant/api_key_store.dart';
+import 'package:wallet_app/features/assistant/assistant_screen.dart';
 import 'package:wallet_app/features/dashboard/dashboard_screen.dart';
 import 'package:wallet_app/features/settings/settings_screen.dart';
 import 'package:wallet_app/features/transactions/transaction_history_screen.dart';
@@ -9,7 +11,8 @@ import 'package:wallet_app/ui/app_logo.dart';
 
 class AppShell extends StatefulWidget {
   final AppDatabase database;
-  const AppShell({super.key, required this.database});
+  final ApiKeyStore keyStore;
+  const AppShell({super.key, required this.database, required this.keyStore});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -25,9 +28,10 @@ class _AppShellState extends State<AppShell> {
     final screens = [
       DashboardScreen(database: widget.database),
       TransactionHistoryScreen(database: widget.database),
+      AssistantScreen(database: widget.database, keyStore: widget.keyStore),
       WalletsScreen(database: widget.database),
       StatisticsScreen(database: widget.database),
-      SettingsScreen(database: widget.database),
+      SettingsScreen(database: widget.database, keyStore: widget.keyStore),
     ];
 
     if (isWide) {
@@ -52,6 +56,11 @@ class _AppShellState extends State<AppShell> {
                   icon: Icon(Icons.receipt_long_outlined),
                   selectedIcon: Icon(Icons.receipt_long),
                   label: Text('Transactions'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.auto_awesome_outlined),
+                  selectedIcon: Icon(Icons.auto_awesome),
+                  label: Text('Assistant'),
                 ),
                 NavigationRailDestination(
                   icon: Icon(Icons.account_balance_wallet_outlined),
@@ -91,8 +100,9 @@ class _AppShellState extends State<AppShell> {
           currentIndex: _currentIndex,
           onTap: (index) => setState(() => _currentIndex = index),
           items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Dashboard'),
-            BottomNavigationBarItem(icon: Icon(Icons.receipt_long), label: 'Transactions'),
+            BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
+            BottomNavigationBarItem(icon: Icon(Icons.receipt_long), label: 'History'),
+            BottomNavigationBarItem(icon: Icon(Icons.auto_awesome), label: 'Assistant'),
             BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet), label: 'Wallets'),
             BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'Stats'),
             BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),

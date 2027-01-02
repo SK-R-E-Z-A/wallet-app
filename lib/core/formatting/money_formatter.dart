@@ -25,6 +25,14 @@ class MoneyFormatter {
     return symbol.isNotEmpty ? '$sign$symbol$grouped$fracPart' : '$sign$grouped$fracPart $currencyCode';
   }
 
+  /// Formats without symbol or separators, for filling a text field: "1234.56".
+  static String formatPlain(int minorUnits, String currencyCode) {
+    final exp = currencyExponent(currencyCode);
+    final scale = pow10(exp);
+    final whole = '${minorUnits ~/ scale}';
+    return exp == 0 ? whole : '$whole.${(minorUnits % scale).toString().padLeft(exp, '0')}';
+  }
+
   /// Parses user input like "12.5" or "1,234.56" into integer minor units.
   /// Returns null when the input is not a valid non-negative decimal.
   static int? parseMinor(String input, String currencyCode) {

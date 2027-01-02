@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:wallet_app/core/constants/app_constants.dart';
 import 'package:wallet_app/core/theme/app_theme.dart';
 import 'package:wallet_app/data/database/app_database.dart';
 import 'package:wallet_app/data/repositories/settings_repository.dart';
 import 'package:wallet_app/domain/models/app_settings.dart';
+import 'package:wallet_app/features/assistant/api_key_dialog.dart';
+import 'package:wallet_app/features/assistant/api_key_store.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppDatabase database;
-  const SettingsScreen({super.key, required this.database});
+  final ApiKeyStore keyStore;
+  const SettingsScreen({super.key, required this.database, required this.keyStore});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -71,11 +75,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: Text(_settings!.baseCurrency),
                   trailing: DropdownButton<String>(
                     value: _settings!.baseCurrency,
-                    items: const [
-                      DropdownMenuItem(value: 'USD', child: Text('USD')),
-                      DropdownMenuItem(value: 'EUR', child: Text('EUR')),
-                      DropdownMenuItem(value: 'GBP', child: Text('GBP')),
-                      DropdownMenuItem(value: 'JPY', child: Text('JPY')),
+                    items: [
+                      for (final c in kSupportedCurrencies) DropdownMenuItem(value: c, child: Text(c)),
                     ],
                     onChanged: (val) {
                       if (val != null) _updateBaseCurrency(val);
@@ -102,6 +103,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: Text(_settings!.firstDayOfWeek == 1 ? 'Monday' : 'Sunday'),
                 ),
                 const Divider(),
+                ListTile(
+                  title: const Text('AI Assistant'),
+                  subtitle: const Text('Gemini API key'),
+                  leading: const Icon(Icons.auto_awesome),
+                  onTap: () => showApiKeyDialog(context, widget.keyStore),
+                ),
+                ListTile(
+                  title: const Text('Exchange Rates'),
+                  leading: const Icon(Icons.currency_exchange),
+                  onTap: () => Navigator.pushNamed(context, '/rates'),
+                ),
+                ListTile(
+                  title: const Text('Budgets'),
+                  leading: const Icon(Icons.savings),
+                  onTap: () => Navigator.pushNamed(context, '/budgets'),
+                ),
+                ListTile(
+                  title: const Text('Recurring Payments'),
+                  leading: const Icon(Icons.event_repeat),
+                  onTap: () => Navigator.pushNamed(context, '/recurring'),
+                ),
                 ListTile(
                   title: const Text('Categories'),
                   leading: const Icon(Icons.category),

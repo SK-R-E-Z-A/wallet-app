@@ -40,5 +40,6 @@ class SettingsRepository {
       settings.toRow(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    database.markChanged();
   }
 }

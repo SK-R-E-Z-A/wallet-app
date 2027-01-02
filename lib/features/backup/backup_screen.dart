@@ -1,11 +1,6 @@
-import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import 'package:wallet_app/data/backup_service.dart';
 import 'package:wallet_app/data/database/app_database.dart';
-import 'package:wallet_app/data/repositories/wallet_repository.dart';
-import 'package:wallet_app/data/repositories/category_repository.dart';
-import 'package:wallet_app/data/repositories/transaction_repository.dart';
-import 'package:wallet_app/data/repositories/budget_repository.dart';
-import 'package:wallet_app/data/repositories/recurring_repository.dart';
 
 class BackupScreen extends StatefulWidget {
   final AppDatabase database;
@@ -27,24 +22,10 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<void> _exportData() async {
-    final wallets = await WalletRepository(widget.database).getAll();
-    final categories = await CategoryRepository(widget.database).getAll();
-    final transactions = await TransactionRepository(widget.database).getAll(limit: 10000);
-    final budgets = await BudgetRepository(widget.database).getAll();
-    final recurring = await RecurringRepository(widget.database).getAll();
-
-    final data = {
-      'version': 1,
-      'exported_at': DateTime.now().toIso8601String(),
-      'wallets': wallets.map((w) => w.toRow()).toList(),
-      'categories': categories.map((c) => c.toRow()).toList(),
-      'transactions': transactions.map((t) => t.toRow()).toList(),
-      'budgets': budgets.map((b) => b.toRow()).toList(),
-      'recurring': recurring.map((r) => r.toRow()).toList(),
-    };
-
+    final json = await BackupService(widget.database).export();
+    if (!mounted) return;
     setState(() {
-      _exportJson = const JsonEncoder.withIndent('  ').convert(data);
+      _exportJson = json;
       _status = 'Exported successfully';
     });
   }
@@ -70,38 +51,7 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _restoreData() async {
     try {
-      final raw = _importController.text.trim();
-      final dynamic decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic> || decoded['version'] != 1) {
-        throw const FormatException('Not a WalletApp v1 backup');
-      }
-      List<Map<String, Object?>> section(String key) =>
-          (decoded[key] as List)
-              .map((e) => Map<String, Object?>.from(e as Map))
-              .toList();
-      final db = widget.database.db;
-      await db.transaction((txn) async {
-        await txn.execute('DELETE FROM transactions');
-        await txn.execute('DELETE FROM budgets');
-        await txn.execute('DELETE FROM recurring_schedules');
-        await txn.execute('DELETE FROM categories');
-        await txn.execute('DELETE FROM wallets');
-        for (final row in section('wallets')) {
-          await txn.insert('wallets', row);
-        }
-        for (final row in section('categories')) {
-          await txn.insert('categories', row);
-        }
-        for (final row in section('budgets')) {
-          await txn.insert('budgets', row);
-        }
-        for (final row in section('recurring')) {
-          await txn.insert('recurring_schedules', row);
-        }
-        for (final row in section('transactions')) {
-          await txn.insert('transactions', row);
-        }
-      });
+      await BackupService(widget.database).restore(_importController.text.trim());
       if (mounted) setState(() => _status = 'Restore complete');
     } catch (e) {
       if (mounted) setState(() => _status = 'Restore failed: $e');
@@ -138,6 +88,7 @@ class _BackupScreenState extends State<BackupScreen> {
           TextField(
             controller: _importController,
             maxLines: 6,
+            onChanged: (_) => setState(() {}), // enables the button below
             decoration: const InputDecoration(
               labelText: 'Paste Backup JSON here',
               border: OutlineInputBorder(),

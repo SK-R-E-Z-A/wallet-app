@@ -1,15 +1,19 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wallet_app/core/formatting/money_formatter.dart';
 import 'package:wallet_app/data/database/app_database.dart';
 import 'package:wallet_app/data/repositories/category_repository.dart';
-import 'package:wallet_app/data/repositories/transaction_repository.dart';
 import 'package:wallet_app/data/repositories/wallet_repository.dart';
 import 'package:wallet_app/domain/models/category.dart';
+import 'package:wallet_app/domain/models/transaction_draft.dart';
 import 'package:wallet_app/domain/models/wallet.dart';
 
 class AddTransactionDialog extends StatefulWidget {
   final AppDatabase database;
-  const AddTransactionDialog({super.key, required this.database});
+
+  /// Fills in the form, for editing a draft from the assistant.
+  final TransactionDraft? draft;
+  const AddTransactionDialog({super.key, required this.database, this.draft});
 
   @override
   State<AddTransactionDialog> createState() => _AddTransactionDialogState();
@@ -25,10 +29,20 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
   String? _error;
+  DateTime _date = DateTime.now();
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    final draft = widget.draft;
+    if (draft != null) {
+      _type = draft.type;
+      _date = draft.date;
+      _amountController.text =
+          MoneyFormatter.formatPlain(draft.amountMinor, draft.wallet.currencyCode);
+      _noteController.text = draft.note ?? '';
+    }
     _loadData();
   }
 
@@ -39,11 +53,14 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
     setState(() {
       _wallets = wallets;
       _categories = categories;
-      if (wallets.isNotEmpty) {
-        _selectedWallet = wallets.first;
-        if (wallets.length > 1) _selectedToWallet = wallets[1];
-      }
-      if (categories.isNotEmpty) _selectedCategory = categories.first;
+      final draft = widget.draft;
+      _selectedWallet =
+          wallets.where((w) => w.id == draft?.wallet.id).firstOrNull ?? wallets.firstOrNull;
+      _selectedToWallet = wallets.where((w) => w.id == draft?.toWallet?.id).firstOrNull ??
+          wallets.where((w) => w.id != _selectedWallet?.id).firstOrNull;
+      final usable = categories.where((c) => c.type == _type);
+      _selectedCategory =
+          usable.where((c) => c.id == draft?.category?.id).firstOrNull ?? usable.firstOrNull;
     });
   }
 
@@ -58,73 +75,79 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       return;
     }
 
-    final txRepo = TransactionRepository(widget.database);
-    final currency = _selectedWallet!.currencyCode;
-    final now = DateTime.now();
-
-    if (_type == 'expense') {
-      if (_selectedCategory == null) {
-        setState(() => _error = 'Select a category');
-        return;
-      }
-      await txRepo.addExpense(
-        walletId: _selectedWallet!.id,
-        categoryId: _selectedCategory!.id,
-        amountMinor: amountMinor,
-        date: now,
-        currencyCode: currency,
-        note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
-      );
-    } else if (_type == 'income') {
-      if (_selectedCategory == null) {
-        setState(() => _error = 'Select a category');
-        return;
-      }
-      await txRepo.addIncome(
-        walletId: _selectedWallet!.id,
-        categoryId: _selectedCategory!.id,
-        amountMinor: amountMinor,
-        date: now,
-        currencyCode: currency,
-        note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
-      );
-    } else if (_type == 'transfer') {
-      if (_selectedToWallet == null || _selectedToWallet!.id == _selectedWallet!.id) {
-        setState(() => _error = 'Select a different target wallet');
-        return;
-      }
-      await txRepo.addTransfer(
-        fromWalletId: _selectedWallet!.id,
-        toWalletId: _selectedToWallet!.id,
-        amountMinor: amountMinor,
-        date: now,
-        currencyCode: currency,
-        note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
-      );
+    if (_type == 'transfer' && (_selectedToWallet == null || _selectedToWallet!.id == _selectedWallet!.id)) {
+      setState(() => _error = 'Select a different target wallet');
+      return;
     }
-
+    if (_type != 'transfer' && _selectedCategory == null) {
+      setState(() => _error = 'Select a category');
+      return;
+    }
+    if (_saving) return;
+    _saving = true;
+    final note = _noteController.text.trim();
+    try {
+      await TransactionDraft(
+        type: _type,
+        wallet: _selectedWallet!,
+        toWallet: _type == 'transfer' ? _selectedToWallet : null,
+        category: _type == 'transfer' ? null : _selectedCategory,
+        amountMinor: amountMinor,
+        date: _date,
+        note: note.isEmpty ? null : note,
+      ).save(widget.database);
+    } catch (e) {
+      _saving = false;
+      if (mounted) setState(() => _error = e is DraftException ? e.message : 'Could not save this transaction');
+      return;
+    }
     if (mounted) Navigator.pop(context, true);
+  }
+
+  void _setType(String type) => setState(() {
+        _type = type;
+        // The old category belongs to the other type.
+        _selectedCategory = _categories.where((c) => c.type == type).firstOrNull;
+      });
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add Transaction'),
+      title: Text(widget.draft == null ? 'Add Transaction' : 'Edit Transaction'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SegmentedButton<String>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: 'expense', label: Text('Expense')),
                 ButtonSegment(value: 'income', label: Text('Income')),
                 ButtonSegment(value: 'transfer', label: Text('Transfer')),
               ],
               selected: {_type},
-              onSelectionChanged: (val) => setState(() => _type = val.first),
+              onSelectionChanged: (val) => _setType(val.first),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<Wallet>(
+              key: ValueKey('wallet${_wallets.length}'),
               initialValue: _selectedWallet,
               decoration: InputDecoration(labelText: _type == 'transfer' ? 'From Wallet' : 'Wallet'),
               items: _wallets.map((w) => DropdownMenuItem(value: w, child: Text(w.name))).toList(),
@@ -133,6 +156,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
             if (_type == 'transfer') ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<Wallet>(
+                key: ValueKey('to${_wallets.length}'),
                 initialValue: _selectedToWallet,
                 decoration: const InputDecoration(labelText: 'To Wallet'),
                 items: _wallets.map((w) => DropdownMenuItem(value: w, child: Text(w.name))).toList(),
@@ -141,6 +165,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
             ] else ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<Category>(
+                key: ValueKey('category$_type${_categories.length}'),
                 initialValue: _selectedCategory,
                 decoration: const InputDecoration(labelText: 'Category'),
                 items: _categories
@@ -153,13 +178,23 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _amountController,
-              decoration: const InputDecoration(labelText: 'Amount'),
+              decoration: InputDecoration(
+                labelText: 'Amount',
+                suffixText: _selectedWallet?.currencyCode,
+              ),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _noteController,
               decoration: const InputDecoration(labelText: 'Note (optional)'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event),
+              title: const Text('Date'),
+              subtitle: Text(DateFormat.yMMMd().format(_date)),
+              onTap: _pickDate,
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),

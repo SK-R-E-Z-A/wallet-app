@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:wallet_app/core/constants/app_constants.dart';
@@ -17,7 +18,13 @@ import 'package:wallet_app/domain/models/wallet.dart';
 class AppDatabase {
   final Database db;
 
+  /// Goes up after every write, so open screens know to reload.
+  final ValueNotifier<int> revision = ValueNotifier(0);
+
   AppDatabase(this.db);
+
+  /// Call after writing through [db] directly.
+  void markChanged() => revision.value++;
 
   static Future<AppDatabase> open({String? path}) async {
     final dbPath = path ?? p.join(await getDatabasesPath(), 'wallet_app.db');
@@ -27,8 +34,31 @@ class AppDatabase {
       version: kDbVersion,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return AppDatabase(db);
+  }
+
+  static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute(
+          'ALTER TABLE budgets ADD COLUMN category_id INTEGER REFERENCES categories (id) ON DELETE SET NULL');
+      await db.execute("ALTER TABLE budgets ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'USD'");
+      await db.execute("ALTER TABLE recurring_schedules ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'USD'");
+      await _createExchangeRates(db);
+    }
+  }
+
+  static Future<void> _createExchangeRates(Database db) async {
+    await db.execute('''
+      CREATE TABLE exchange_rates (
+        currency_code TEXT PRIMARY KEY,
+        micros_per_usd INTEGER NOT NULL
+      )
+    ''');
+    for (final entry in kDefaultRateMicros.entries) {
+      await db.insert('exchange_rates', {'currency_code': entry.key, 'micros_per_usd': entry.value});
+    }
   }
 
   static Future<void> _onCreate(Database db, int version) async {
@@ -80,7 +110,9 @@ class AppDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         target_amount_minor INTEGER NOT NULL,
-        line_items_json TEXT NOT NULL DEFAULT '[]'
+        line_items_json TEXT NOT NULL DEFAULT '[]',
+        category_id INTEGER REFERENCES categories (id) ON DELETE SET NULL,
+        currency_code TEXT NOT NULL DEFAULT 'USD'
       )
     ''');
 
@@ -90,7 +122,8 @@ class AppDatabase {
         name TEXT NOT NULL,
         frequency TEXT NOT NULL,
         amount_minor INTEGER,
-        start_date TEXT NOT NULL
+        start_date TEXT NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'USD'
       )
     ''');
 
@@ -108,6 +141,8 @@ class AppDatabase {
       'base_currency': 'USD',
       'first_day_of_week': 1,
     });
+
+    await _createExchangeRates(db);
 
     // Seed default categories
     final nowStr = DateTime.now().toIso8601String();
@@ -134,8 +169,11 @@ class AppDatabase {
 
   // --- Minimal generic helpers used by repositories -----------------------
 
-  Future<int> insert(String table, Map<String, Object?> values) =>
-      db.insert(table, values);
+  Future<int> insert(String table, Map<String, Object?> values) async {
+    final id = await db.insert(table, values);
+    markChanged();
+    return id;
+  }
 
   Future<List<Map<String, Object?>>> query(
     String table, {
@@ -146,12 +184,18 @@ class AppDatabase {
       db.query(table, where: where, whereArgs: whereArgs, orderBy: orderBy);
 
   Future<int> update(String table, Map<String, Object?> values,
-          {required String where, required List<Object?> whereArgs}) =>
-      db.update(table, values, where: where, whereArgs: whereArgs);
+      {required String where, required List<Object?> whereArgs}) async {
+    final count = await db.update(table, values, where: where, whereArgs: whereArgs);
+    markChanged();
+    return count;
+  }
 
   Future<int> delete(String table,
-          {required String where, required List<Object?> whereArgs}) =>
-      db.delete(table, where: where, whereArgs: whereArgs);
+      {required String where, required List<Object?> whereArgs}) async {
+    final count = await db.delete(table, where: where, whereArgs: whereArgs);
+    markChanged();
+    return count;
+  }
 
   /// Convenience re-exports of the typed row mappings so repositories can
   /// stay focused on SQL and not import every model.

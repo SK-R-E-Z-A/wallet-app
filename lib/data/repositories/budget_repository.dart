@@ -14,6 +14,8 @@ class BudgetRepository {
   Future<int> create({
     required String name,
     required int targetAmountMinor,
+    required String currencyCode,
+    int? categoryId,
     String lineItemsJson = '[]',
   }) async {
     final budget = Budget(
@@ -21,6 +23,8 @@ class BudgetRepository {
       name: name,
       targetAmountMinor: targetAmountMinor,
       lineItemsJson: lineItemsJson,
+      categoryId: categoryId,
+      currencyCode: currencyCode,
     );
     return await database.insert('budgets', budget.toRow());
   }

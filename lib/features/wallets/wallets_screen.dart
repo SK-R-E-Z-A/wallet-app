@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:wallet_app/core/constants/app_constants.dart';
 import 'package:wallet_app/core/formatting/money_formatter.dart';
 import 'package:wallet_app/core/theme/app_theme.dart';
 import 'package:wallet_app/data/database/app_database.dart';
 import 'package:wallet_app/data/repositories/wallet_repository.dart';
 import 'package:wallet_app/domain/models/wallet.dart';
+import 'package:wallet_app/ui/reload_on_change.dart';
 
 class WalletsScreen extends StatefulWidget {
   final AppDatabase database;
@@ -13,7 +15,7 @@ class WalletsScreen extends StatefulWidget {
   State<WalletsScreen> createState() => _WalletsScreenState();
 }
 
-class _WalletsScreenState extends State<WalletsScreen> {
+class _WalletsScreenState extends State<WalletsScreen> with ReloadOnChange {
   late final WalletRepository _repo;
   List<Wallet> _wallets = [];
   Map<int, int> _balances = {};
@@ -22,10 +24,14 @@ class _WalletsScreenState extends State<WalletsScreen> {
   void initState() {
     super.initState();
     _repo = WalletRepository(widget.database);
-    _load();
+    reload();
   }
 
-  Future<void> _load() async {
+  @override
+  AppDatabase get watchedDatabase => widget.database;
+
+  @override
+  Future<void> reload() async {
     final wallets = await _repo.getAll();
     final balances = <int, int>{};
     for (final w in wallets) {
@@ -38,13 +44,10 @@ class _WalletsScreenState extends State<WalletsScreen> {
     });
   }
 
-  Future<void> _add() async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => _WalletDialog(database: widget.database),
-    );
-    if (result == true && mounted) _load();
-  }
+  Future<void> _add() => showDialog<bool>(
+        context: context,
+        builder: (ctx) => _WalletDialog(database: widget.database),
+      );
 
   Future<void> _delete(int id) async {
     final ok = await showDialog<bool>(
@@ -60,7 +63,6 @@ class _WalletsScreenState extends State<WalletsScreen> {
     );
     if (ok == true) {
       await _repo.delete(id);
-      _load();
     }
   }
 
@@ -154,8 +156,6 @@ class _WalletDialogState extends State<_WalletDialog> {
   final _form = GlobalKey<FormState>();
   String? _error;
 
-  final List<String> _currencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'INR', 'CNY', 'BRL', 'MXN'];
-
   @override
   void dispose() {
     _name.dispose();
@@ -205,7 +205,7 @@ class _WalletDialogState extends State<_WalletDialog> {
               DropdownButtonFormField<String>(
                 initialValue: _currency,
                 decoration: const InputDecoration(labelText: 'Currency'),
-                items: _currencies.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                items: kSupportedCurrencies.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: (val) {
                   if (val != null) setState(() => _currency = val);
                 },

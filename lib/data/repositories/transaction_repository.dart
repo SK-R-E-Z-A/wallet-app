@@ -71,13 +71,16 @@ class TransactionRepository {
   }
 
   /// Atomic transfer between two wallets. Inserts two linked rows (transfer_out
-  /// and transfer_in) sharing a [transferGroupId] inside a single database transaction.
+  /// and transfer_in) sharing a [transferGroupId] inside a single database transaction. When the
+  /// wallets use different currencies, pass the received amount and currency.
   Future<void> addTransfer({
     required int fromWalletId,
     required int toWalletId,
     required int amountMinor,
     required DateTime date,
     required String currencyCode,
+    int? toAmountMinor,
+    String? toCurrencyCode,
     String? note,
   }) async {
     final groupId = _uuid.v4();
@@ -95,15 +98,16 @@ class TransactionRepository {
 
       await txn.insert('transactions', {
         'type': 'transfer_in',
-        'amount_minor': amountMinor,
+        'amount_minor': toAmountMinor ?? amountMinor,
         'date': date.toIso8601String(),
-        'currency_code': currencyCode,
+        'currency_code': toCurrencyCode ?? currencyCode,
         'wallet_id': toWalletId,
         'category_id': null,
         'transfer_group_id': groupId,
         'note': note,
       });
     });
+    database.markChanged();
   }
 
   Future<void> delete(int id) async {
@@ -124,6 +128,7 @@ class TransactionRepository {
           whereArgs: [tx.transferGroupId],
         );
       });
+      database.markChanged();
     } else {
       await database.delete('transactions', where: 'id = ?', whereArgs: [id]);
     }

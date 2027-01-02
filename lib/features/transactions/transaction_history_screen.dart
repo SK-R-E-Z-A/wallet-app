@@ -9,6 +9,7 @@ import 'package:wallet_app/domain/models/category.dart';
 import 'package:wallet_app/domain/models/transaction.dart';
 import 'package:wallet_app/domain/models/wallet.dart';
 import 'package:wallet_app/features/transactions/add_transaction_dialog.dart';
+import 'package:wallet_app/ui/reload_on_change.dart';
 
 class TransactionHistoryScreen extends StatefulWidget {
   final AppDatabase database;
@@ -18,7 +19,7 @@ class TransactionHistoryScreen extends StatefulWidget {
   State<TransactionHistoryScreen> createState() => _TransactionHistoryScreenState();
 }
 
-class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
+class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> with ReloadOnChange {
   late final TransactionRepository _txRepo;
   late final WalletRepository _walletRepo;
   late final CategoryRepository _catRepo;
@@ -32,11 +33,15 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     _txRepo = TransactionRepository(widget.database);
     _walletRepo = WalletRepository(widget.database);
     _catRepo = CategoryRepository(widget.database);
-    _load();
+    reload();
   }
 
-  Future<void> _load() async {
-    final txs = await _txRepo.getAll();
+  @override
+  AppDatabase get watchedDatabase => widget.database;
+
+  @override
+  Future<void> reload() async {
+    final txs = await _txRepo.getAll(limit: -1);
     final wallets = await _walletRepo.getAll();
     final cats = await _catRepo.getAll();
     if (!mounted) return;
@@ -47,13 +52,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     });
   }
 
-  Future<void> _addTransaction() async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AddTransactionDialog(database: widget.database),
-    );
-    if (result == true && mounted) _load();
-  }
+  Future<void> _addTransaction() => showDialog<bool>(
+        context: context,
+        builder: (ctx) => AddTransactionDialog(database: widget.database),
+      );
 
   Future<void> _deleteTransaction(int id) async {
     final confirm = await showDialog<bool>(
@@ -76,7 +78,6 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     );
     if (confirm != true) return;
     await _txRepo.delete(id);
-    _load();
   }
 
   @override
@@ -91,7 +92,6 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           final wallet = _wallets[tx.walletId];
           final category = tx.categoryId != null ? _categories[tx.categoryId!] : null;
           final isIncome = tx.type == 'income' || tx.type == 'transfer_in';
-          final currency = wallet?.currencyCode ?? tx.currencyCode;
 
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
@@ -112,7 +112,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${isIncome ? '+' : '-'}${MoneyFormatter.format(tx.amountMinor, currency)}',
+                    '${isIncome ? '+' : '-'}${MoneyFormatter.format(tx.amountMinor, tx.currencyCode)}',
                     style: TextStyle(
                       color: isIncome ? AppTheme.incomeGreen : AppTheme.expenseRed,
                       fontWeight: FontWeight.bold,
@@ -129,6 +129,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: null, // tabs stay alive together, so the default tag would clash
         onPressed: _addTransaction,
         child: const Icon(Icons.add),
       ),

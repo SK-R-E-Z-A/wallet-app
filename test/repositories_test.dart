@@ -100,8 +100,9 @@ void main() {
       colorHex: 'FF000000',
     );
     final all = await repo.getAll();
-    expect(all.length, 1);
-    expect(all.first.id, id);
-    expect(all.first.name, 'Food');
+    // A new database already holds the default categories.
+    final created = all.singleWhere((c) => c.id == id);
+    expect(created.name, 'Food');
+    expect(created.type, 'expense');
   });
 }
