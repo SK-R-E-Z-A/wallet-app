@@ -36,7 +36,7 @@ flutter create --platforms=android,ios,linux,macos,web .
 ## Run it
 
 1. Install [Flutter](https://flutter.dev/).
-2. On Windows, install Visual Studio with **Desktop development with C++** and the **C++ ATL** component, which the encrypted key storage needs.
+2. On Windows, install Visual Studio with **Desktop development with C++**.
 3. Get the dependencies:
    ```bash
    flutter pub get

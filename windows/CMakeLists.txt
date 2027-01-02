@@ -53,6 +53,9 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# Lets plugins build without the optional Visual Studio C++ ATL component.
+include_directories(BEFORE "${CMAKE_CURRENT_SOURCE_DIR}/atl_shim")
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
